@@ -1,0 +1,755 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<meta name="theme-color" content="#0a0a0f">
+<meta name="description" content="Ultron - Personal AI Assistant">
+<title>Ultron</title>
+<style>
+:root{
+  --bg:#0a0a0f; --fg:#e8e8f0; --muted:#6a6a7a; --acc:#00d4ff; --acc-dim:#00d4ff33;
+  --card:#12121a; --border:#2a2a3a; --danger:#ff3366; --ok:#00cc88; --warn:#ffcc00;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+html{height:100%;overflow:hidden}
+body{font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--fg);height:100vh;height:100dvh;display:flex;flex-direction:column;overflow:hidden}
+#orb-canvas{position:fixed;top:0;left:0;width:100%;height:100%;z-index:0;touch-action:none;pointer-events:none}
+#ui{position:relative;z-index:1;display:flex;flex-direction:column;height:100vh;height:100dvh;overflow:hidden}
+header{padding:8px 12px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:8px;background:linear-gradient(180deg,var(--card),transparent);flex-shrink:0}
+header h1{font-size:.9rem;font-weight:600;letter-spacing:.1em;text-transform:lowercase;background:linear-gradient(90deg,var(--acc),#fff);-webkit-background-clip:text;background-clip:text;color:transparent}
+.status{font-size:.6rem;text-transform:uppercase;letter-spacing:.1em;padding:2px 6px;border-radius:4px;background:var(--acc-dim);color:var(--acc)}
+.model-badge{font-size:.55rem;padding:2px 5px;border-radius:4px;background:var(--border);color:var(--muted);margin-left:6px}
+main{flex:1 1 auto;overflow:auto;padding:10px;display:flex;flex-direction:column;gap:8px;min-height:0}
+.chat{flex:1 1 auto;overflow:auto;display:flex;flex-direction:column;gap:6px;padding-right:4px;min-height:0}
+.msg{display:flex;gap:8px;max-width:85%;animation:fadeIn .2s ease}
+@keyframes fadeIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+.msg.user{flex-direction:row-reverse;align-self:flex-end}
+.msg.assistant{align-self:flex-start}
+.bubble{padding:8px 12px;border-radius:14px;line-height:1.5;white-space:pre-wrap;word-wrap:break-word;font-size:.9rem}
+.msg.user .bubble{background:var(--acc);color:#001a26;border-bottom-right-radius:4px}
+.msg.assistant .bubble{background:var(--card);border:1px solid var(--border);border-bottom-left-radius:4px}
+.bubble.reasoning{opacity:.5;font-style:italic;font-size:.85rem}
+.typing{display:flex;gap:3px;padding:6px 10px;align-self:flex-start}
+.typing span{width:5px;height:5px;background:var(--acc);border-radius:50%;animation:bounce 1.2s infinite ease-in-out}
+.typing span:nth-child(2){animation-delay:.15s}.typing span:nth-child(3){animation-delay:.3s}
+@keyframes bounce{0%,80%,100%{transform:scale(0.6)}40%{transform:scale(1)}}
+footer{position:sticky;bottom:0;padding:8px 10px;border-top:1px solid var(--border);background:var(--card);display:flex;gap:6px;align-items:center;flex-shrink:0;z-index:10}
+#ptt{flex:1;padding:14px 18px;border:none;border-radius:24px;background:var(--acc);color:#001a26;font-size:.95rem;font-weight:600;transition:all .15s;min-height:52px;box-shadow:0 2px 8px #00d4ff33}
+#ptt:active{transform:scale(0.98)}
+#ptt.listening{background:var(--danger);color:#fff;animation:pulse 1s infinite;box-shadow:0 0 20px #ff336688}
+@keyframes pulse{0%,100%{box-shadow:0 2px 8px #ff336633}50%{box-shadow:0 0 30px #ff3366cc}}
+#ptt:disabled{opacity:.5;cursor:not-allowed}
+.btn{padding:8px 12px;border:1px solid var(--border);background:transparent;color:var(--fg);border-radius:10px;font-size:.75rem;cursor:pointer;transition:.15s;min-height:40px}
+.btn:hover{border-color:var(--acc);color:var(--acc)}
+.btn.primary{background:var(--acc);border-color:var(--acc);color:#001a26}
+.hidden{display:none!important}
+.toast{position:fixed;bottom:75px;left:50%;transform:translateX(-50%);padding:8px 16px;background:var(--card);border:1px solid var(--border);border-radius:8px;font-size:.8rem;z-index:100;animation:slideUp .3s ease}
+@keyframes slideUp{from{opacity:0;transform:translateX(-50%) translateY(20px)}to{opacity:1;transform:translateX(-50%)}}
+
+/* Sidebar */
+#sidebar{position:fixed;top:0;left:0;bottom:0;width:280px;max-width:85vw;background:var(--card);border-right:1px solid var(--border);z-index:50;transform:translateX(-100%);transition:transform .3s ease;display:flex;flex-direction:column;overflow:hidden}
+#sidebar.open{transform:translateX(0)}
+.sidebar-header{padding:12px;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:center}
+.sidebar-header h2{font-size:.8rem;text-transform:uppercase;letter-spacing:.1em;color:var(--muted)}
+.sidebar-tabs{display:flex;gap:4px;padding:0 12px 8px;border-bottom:1px solid var(--border)}
+.tab-btn{flex:1;padding:6px 8px;font-size:.7rem;text-transform:uppercase;letter-spacing:.05em;background:transparent;border:1px solid var(--border);color:var(--muted);border-radius:6px}
+.tab-btn.active{background:var(--acc);border-color:var(--acc);color:#001a26}
+.sidebar-content{flex:1;overflow:auto;padding:8px}
+.session-item{padding:10px 12px;border-radius:8px;margin-bottom:6px;background:var(--bg);border:1px solid var(--border);cursor:pointer;transition:.15s}
+.session-item:hover{border-color:var(--acc)}
+.session-item.active{background:var(--acc-dim);border-color:var(--acc)}
+.session-title{font-size:.85rem;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.session-meta{font-size:.6rem;color:var(--muted);margin-top:4px;display:flex;gap:8px}
+.session-actions{display:flex;gap:4px;margin-top:6px}
+.session-actions .btn{padding:4px 8px;font-size:.6rem;min-height:28px}
+.memory-list{display:flex;flex-direction:column;gap:6px}
+.memory-item{padding:10px 12px;border-radius:8px;background:var(--bg);border:1px solid var(--border);font-size:.75rem}
+.memory-item .mem-key{font-weight:600;color:var(--acc);font-size:.65rem;text-transform:uppercase;letter-spacing:.05em}
+.memory-item .mem-value{margin-top:4px;white-space:pre-wrap}
+.memory-item .mem-category{font-size:.55rem;color:var(--muted);margin-top:4px}
+.sidebar-overlay{position:fixed;inset:0;background:#0008;z-index:40;opacity:0;visibility:hidden;transition:.2s}
+.sidebar-overlay.visible{opacity:1;visibility:visible}
+
+/* Settings Modal */
+.modal{position:fixed;inset:0;z-index:60;display:flex;align-items:center;justify-content:center;opacity:0;visibility:hidden;transition:.2s}
+.modal.visible{opacity:1;visibility:visible}
+.modal-backdrop{position:absolute;inset:0;background:#000c}
+.modal-content{position:relative;background:var(--card);border:1px solid var(--border);border-radius:16px;padding:20px;max-width:90vw;width:360px;max-height:80vh;overflow:auto}
+.modal-header{display:flex;justify-content:space-between;align-items:center;margin-bottom:16px}
+.modal-header h2{font-size:1rem}
+.modal-close{background:none;border:none;color:var(--fg);font-size:1.5rem;cursor:pointer;line-height:1}
+.setting-group{margin-bottom:16px}
+.setting-label{display:block;font-size:.7rem;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);margin-bottom:8px}
+.setting-select{width:100%;padding:10px 12px;border:1px solid var(--border);background:var(--bg);color:var(--fg);border-radius:8px;font-size:.85rem}
+.setting-toggle{display:flex;align-items:center;justify-content:space-between;padding:10px 0}
+.setting-toggle label{font-size:.85rem}
+.toggle{position:relative;width:44px;height:26px;background:var(--border);border-radius:13px;cursor:pointer;transition:.2s}
+.toggle.active{background:var(--acc)}
+.toggle::after{content:'';position:absolute;top:3px;left:3px;width:20px;height:20px;background:#fff;border-radius:50%;transition:.2s;box-shadow:0 2px 4px #0004}
+.toggle.active::after{left:21px}
+
+/* Text Input */
+.text-input-wrapper{position:relative;flex:1;display:flex;gap:6px}
+#text-input{flex:1;padding:12px 16px;border:1px solid var(--border);background:var(--bg);color:var(--fg);border-radius:24px;font-size:.9rem;outline:none;min-height:48px}
+#text-input:focus{border-color:var(--acc)}
+#send-btn{width:48px;height:48px;border-radius:50%;border:none;background:var(--acc);color:#001a26;font-size:1.2rem;cursor:pointer;transition:.15s;display:flex;align-items:center;justify-content:center}
+#send-btn:active{transform:scale(0.95)}
+#send-btn:disabled{opacity:.5}
+
+/* Model Selector Button */
+#model-selector-btn{position:relative}
+#model-selector-btn .dropdown{position:absolute;bottom:100%;right:0;margin-bottom:8px;background:var(--card);border:1px solid var(--border);border-radius:10px;padding:6px;min-width:200px;max-height:300px;overflow:auto;z-index:30;display:none}
+#model-selector-btn .dropdown.open{display:block}
+#model-selector-btn .dropdown-item{padding:10px 12px;border-radius:6px;font-size:.8rem;cursor:pointer;display:flex;align-items:center;gap:8px}
+#model-selector-btn .dropdown-item:hover{background:var(--border)}
+#model-selector-btn .dropdown-item.active{background:var(--acc-dim);color:var(--acc)}
+#model-selector-btn .dropdown-item .vision-badge{font-size:.55rem;padding:1px 5px;border-radius:3px;background:var(--ok);color:#001a26}
+
+/* Dynamic viewport height for mobile Chrome */
+@supports (height: 100dvh) {
+  body, #ui { height: 100dvh; }
+}
+@supports (-webkit-touch-callout: none) {
+  body, #ui { height: -webkit-fill-available; }
+}
+</style>
+</head>
+<body>
+<canvas id="orb-canvas"></canvas>
+<div id="ui">
+  <header>
+    <button class="btn" id="sidebar-toggle" title="Sessions & Memory">☰</button>
+    <h1>ultron</h1>
+    <span class="status" id="status">ready</span>
+    <span class="model-badge" id="model-badge">Nemotron 3 Ultra</span>
+  </header>
+  <main>
+    <div class="chat" id="chat"></div>
+    <div class="typing hidden" id="typing"><span></span><span></span><span></span></div>
+  </main>
+  <footer>
+    <button class="btn" id="new-chat" title="New chat">⊕</button>
+    <div class="text-input-wrapper">
+      <input type="text" id="text-input" placeholder="Type a message…" autocomplete="off">
+      <button id="send-btn" title="Send">➤</button>
+    </div>
+    <button class="btn primary" id="ptt" title="Hold to talk">🎙 Push to Talk</button>
+    <div id="model-selector-btn">
+      <button class="btn" id="model-btn" title="Select model">🤖</button>
+      <div class="dropdown" id="model-dropdown"></div>
+    </div>
+    <button class="btn" id="settings" title="Settings">⚙</button>
+  </footer>
+</div>
+
+<!-- Sidebar -->
+<div class="sidebar-overlay" id="sidebar-overlay"></div>
+<div id="sidebar">
+  <div class="sidebar-header">
+    <h2>Sessions</h2>
+    <button class="btn" id="sidebar-close" style="padding:4px 8px;font-size:.7rem">✕</button>
+  </div>
+  <div class="sidebar-tabs">
+    <button class="tab-btn active" data-tab="sessions">Sessions</button>
+    <button class="tab-btn" data-tab="memory">Memory</button>
+  </div>
+  <div class="sidebar-content">
+    <div id="sessions-tab">
+      <div id="session-list"></div>
+    </div>
+    <div id="memory-tab" class="hidden">
+      <div id="memory-list" class="memory-list"></div>
+    </div>
+  </div>
+</div>
+
+<!-- Settings Modal -->
+<div class="modal" id="settings-modal">
+  <div class="modal-backdrop"></div>
+  <div class="modal-content">
+    <div class="modal-header">
+      <h2>Settings</h2>
+      <button class="modal-close">&times;</button>
+    </div>
+    <div class="setting-group">
+      <label class="setting-label">Default Model</label>
+      <select class="setting-select" id="setting-model"></select>
+    </div>
+    <div class="setting-group">
+      <label class="setting-label">Auto-extract Memory</label>
+      <div class="setting-toggle" id="toggle-auto-extract" role="switch" aria-checked="true">
+        <div class="toggle active"></div>
+      </div>
+    </div>
+    <div class="setting-group">
+      <label class="setting-label">Voice Response (TTS)</label>
+      <div class="setting-toggle" id="toggle-tts" role="switch" aria-checked="true">
+        <div class="toggle active"></div>
+      </div>
+    </div>
+    <div class="setting-group">
+      <label class="setting-label">Reasoning Tokens</label>
+      <div class="setting-toggle" id="toggle-reasoning" role="switch" aria-checked="false">
+        <div class="toggle"></div>
+      </div>
+    </div>
+    <button class="btn primary" id="extract-all-memory" style="width:100%;margin-top:8px">Extract Memory from All Sessions</button>
+  </div>
+</div>
+
+<div class="toast hidden" id="toast"></div>
+
+<!-- Three.js via importmap -->
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.165/build/three.module.js"}}</script>
+<script type="module">
+import * as THREE from 'three';
+
+// ─── Config ──────────────────────────────────────────────
+const API = location.origin;
+const WS_URL = API.replace(/^http/, 'ws') + '/ws';
+let ws, sessionId = null, model = null;
+let recognition;
+let availableModels = [];
+let settings = {
+  autoExtract: true,
+  ttsEnabled: true,
+  reasoningEnabled: false
+};
+
+const chatEl = document.getElementById('chat');
+const ptt = document.getElementById('ptt');
+const statusEl = document.getElementById('status');
+const typingEl = document.getElementById('typing');
+const toastEl = document.getElementById('toast');
+const modelBadge = document.getElementById('model-badge');
+const textInput = document.getElementById('text-input');
+const sendBtn = document.getElementById('send-btn');
+const sidebar = document.getElementById('sidebar');
+const sidebarOverlay = document.getElementById('sidebar-overlay');
+const sidebarToggle = document.getElementById('sidebar-toggle');
+const sidebarClose = document.getElementById('sidebar-close');
+const sessionList = document.getElementById('session-list');
+const memoryList = document.getElementById('memory-list');
+const tabBtns = document.querySelectorAll('.tab-btn');
+const modelBtn = document.getElementById('model-btn');
+const modelDropdown = document.getElementById('model-dropdown');
+const settingsModal = document.getElementById('settings-modal');
+const settingModel = document.getElementById('setting-model');
+const toggleAutoExtract = document.getElementById('toggle-auto-extract');
+const toggleTts = document.getElementById('toggle-tts');
+const toggleReasoning = document.getElementById('toggle-reasoning');
+const extractAllBtn = document.getElementById('extract-all-memory');
+
+// ─── Orb (neural dust) ───────────────────────────────────
+let orbEnabled = false;
+let state = 'idle';
+let animateFrame = 0;
+let orb = {renderer: null, scene: null, camera: null, geo: null, points: null};
+
+async function initOrb(){
+  try{
+    const canvas = document.getElementById('orb-canvas');
+    const renderer = new THREE.WebGLRenderer({canvas, alpha:true, antialias:true, powerPreference:'high-performance'});
+    renderer.setSize(innerWidth, innerHeight);
+    renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera(45, innerWidth/innerHeight, 0.1, 100);
+    camera.position.z = 3;
+    const particles = 3000;
+    const geo = new THREE.BufferGeometry();
+    const pos = new Float32Array(particles * 3);
+    const colors = new Float32Array(particles * 3);
+    const sizes = new Float32Array(particles);
+    for(let i=0;i<particles;i++){
+      const r = Math.random()*1.5, theta = Math.random()*Math.PI*2, phi = Math.acos(2*Math.random()-1);
+      pos[i*3]=r*Math.sin(phi)*Math.cos(theta);
+      pos[i*3+1]=r*Math.sin(phi)*Math.sin(theta);
+      pos[i*3+2]=r*Math.cos(phi);
+      const hue = .55 + Math.random()*.1;
+      colors[i*3]=hue; colors[i*3+1]=.8; colors[i*3+2]=.5;
+      sizes[i]=Math.random()*2+1;
+    }
+    geo.setAttribute('position', new THREE.BufferAttribute(pos,3));
+    geo.setAttribute('color', new THREE.BufferAttribute(colors,3));
+    geo.setAttribute('size', new THREE.BufferAttribute(sizes,1));
+    const mat = new THREE.PointsMaterial({size:0.02, vertexColors:true, transparent:true, opacity:.8, sizeAttenuation:true});
+    const points = new THREE.Points(geo, mat);
+    scene.add(points);
+    orb = {renderer, scene, camera, geo, points};
+    orbEnabled = true;
+    function animate(){
+      animateFrame = requestAnimationFrame(animate);
+      const t = performance.now()*0.001;
+      const posAttr = geo.attributes.position;
+      for(let i=0;i<particles;i++){
+        const x=posAttr.array[i*3], y=posAttr.array[i*3+1], z=posAttr.array[i*3+2];
+        const d = Math.sqrt(x*x+y*y+z*z);
+        let wave = 0;
+        if(state==='listening') wave = Math.sin(d*5-t*3)*.02;
+        else if(state==='thinking') wave = Math.sin(d*8-t*5)*.04;
+        else if(state==='speaking') wave = Math.sin(d*6-t*4)*.03;
+        posAttr.array[i*3+2] += wave;
+      }
+      posAttr.needsUpdate = true;
+      points.rotation.y += 0.0003;
+      renderer.render(scene, camera);
+    }
+    animate();
+    addEventListener('resize',()=>{renderer.setSize(innerWidth,innerHeight);camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix()});
+    console.log('Orb initialized');
+  }catch(e){
+    console.warn('Orb disabled (Three.js failed):', e);
+    orbEnabled = false;
+  }
+}
+initOrb();
+
+function setState(s){
+  state=s;
+  statusEl.textContent=s;
+  statusEl.style.color = s==='listening'?'#ff3366':s==='thinking'?'#ffcc00':s==='speaking'?'#00cc88':'#00d4ff';
+  if(s==='listening') statusEl.style.background='#ff336633';
+  else if(s==='thinking') statusEl.style.background='#ffcc0033';
+  else if(s==='speaking') statusEl.style.background='#00cc8833';
+  else statusEl.style.background='#00d4ff33';
+}
+
+// ─── Toast ──────────────────────────────────────────────
+function toast(msg){toastEl.textContent=msg; toastEl.classList.remove('hidden'); setTimeout(()=>toastEl.classList.add('hidden'),2500)}
+
+// ─── Chat Rendering ─────────────────────────────────────
+function addMsg(role, content, streaming=false){
+  const wrap = document.createElement('div');
+  wrap.className = `msg ${role}`;
+  const bubble = document.createElement('div');
+  bubble.className = 'bubble';
+  if(streaming) bubble.dataset.streaming='1';
+  bubble.textContent = content;
+  wrap.appendChild(bubble);
+  chatEl.appendChild(wrap);
+  chatEl.scrollTop = chatEl.scrollHeight;
+  return bubble;
+}
+function clearChat(){chatEl.innerHTML=''; sessionId=null;}
+
+// ─── Sidebar ────────────────────────────────────────────
+function openSidebar(){sidebar.classList.add('open'); sidebarOverlay.classList.add('visible'); console.log('Sidebar opened')}
+function closeSidebar(){sidebar.classList.remove('open'); sidebarOverlay.classList.remove('visible'); console.log('Sidebar closed')}
+sidebarToggle.onclick = (e)=>{e.stopPropagation(); openSidebar()};
+sidebarClose.onclick = closeSidebar;
+sidebarOverlay.onclick = closeSidebar;
+tabBtns.forEach(btn=>btn.onclick=(e)=>{e.stopPropagation();
+  tabBtns.forEach(b=>b.classList.remove('active'));
+  btn.classList.add('active');
+  document.getElementById('sessions-tab').classList.toggle('hidden', btn.dataset.tab!=='sessions');
+  document.getElementById('memory-tab').classList.toggle('hidden', btn.dataset.tab!=='memory');
+  if(btn.dataset.tab==='memory') loadMemory();
+  console.log('Tab switched to:', btn.dataset.tab);
+});
+
+async function loadSessions(){
+  try{
+    const res = await fetch(API+'/api/sessions');
+    const sessions = await res.json();
+    sessionList.innerHTML = '';
+    sessions.forEach(s=>{
+      const el = document.createElement('div');
+      el.className = 'session-item' + (s.id===sessionId?' active':'');
+      el.innerHTML = `
+        <div class="session-title">${s.title||'Untitled'}</div>
+        <div class="session-meta">
+          <span>${s.id}</span>
+          <span>${new Date(s.updated_at).toLocaleString()}</span>
+        </div>
+        <div class="session-actions">
+          <button class="btn load-session" data-id="${s.id}">Load</button>
+          <button class="btn rename-session" data-id="${s.id}">✎</button>
+          <button class="btn delete-session" data-id="${s.id}" style="color:var(--danger);border-color:var(--danger)">🗑</button>
+        </div>
+      `;
+      sessionList.appendChild(el);
+    });
+    // Event delegation
+    sessionList.onclick = async e=>{
+      const target = e.target.closest('button');
+      if(!target) return;
+      const id = target.dataset.id;
+      if(target.classList.contains('load-session')) await loadSession(id);
+      else if(target.classList.contains('rename-session')){
+        const newTitle = prompt('Session title:', '');
+        if(newTitle) await renameSession(id, newTitle);
+      }else if(target.classList.contains('delete-session')){
+        if(confirm('Delete this session?')) await deleteSession(id);
+      }
+    };
+  }catch(e){console.error('loadSessions:',e)}
+}
+
+async function loadMemory(){
+  try{
+    const res = await fetch(API+'/api/memory');
+    const memories = await res.json();
+    memoryList.innerHTML = '';
+    memories.forEach(m=>{
+      const el = document.createElement('div');
+      el.className = 'memory-item';
+      el.innerHTML = `
+        <div class="mem-key">${m.category}</div>
+        <div class="mem-value">${m.value}</div>
+        <div class="mem-category">key: ${m.key} • confidence: ${m.confidence}</div>
+      `;
+      memoryList.appendChild(el);
+    });
+  }catch(e){console.error('loadMemory:',e)}
+}
+
+async function loadSession(id){
+  try{
+    const res = await fetch(API+'/api/session/'+id);
+    const data = await res.json();
+    sessionId = id;
+    clearChat();
+    data.messages.forEach(m=>addMsg(m.role, m.content));
+    closeSidebar();
+    loadSessions();
+    toast('Session loaded');
+  }catch(e){toast('Failed to load session')}
+}
+
+async function createSession(){
+  try{
+    const res = await fetch(API+'/api/sessions',{
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({model})
+    });
+    const data = await res.json();
+    sessionId = data.id;
+    clearChat();
+    loadSessions();
+    toast('New session created');
+  }catch(e){toast('Failed to create session')}
+}
+
+async function renameSession(id, title){
+  try{
+    await fetch(API+'/api/session/'+id,{
+      method:'PATCH', headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({title})
+    });
+    loadSessions();
+  }catch(e){toast('Rename failed')}
+}
+
+async function deleteSession(id){
+  try{
+    await fetch(API+'/api/session/'+id,{method:'DELETE'});
+    if(sessionId===id){sessionId=null; clearChat()}
+    loadSessions();
+    toast('Session deleted');
+  }catch(e){toast('Delete failed')}
+}
+
+// ─── Settings Modal ─────────────────────────────────────
+document.getElementById('settings').onclick = ()=>settingsModal.classList.add('visible');
+settingsModal.querySelector('.modal-close').onclick = ()=>settingsModal.classList.remove('visible');
+settingsModal.querySelector('.modal-backdrop').onclick = ()=>settingsModal.classList.remove('visible');
+
+function renderModelOptions(selectEl, selectedModel){
+  selectEl.innerHTML = '';
+  availableModels.forEach(m=>{
+    const opt = document.createElement('option');
+    opt.value = m.id;
+    opt.textContent = m.name + (m.vision?' 👁':'');
+    opt.selected = m.id===selectedModel;
+    selectEl.appendChild(opt);
+  });
+}
+
+function updateToggle(el, active){
+  el.querySelector('.toggle').classList.toggle('active', active);
+  el.setAttribute('aria-checked', active);
+}
+
+async function loadSettings(){
+  try{
+    const [cfgRes, modelsRes] = await Promise.all([
+      fetch(API+'/api/config'),
+      fetch(API+'/api/models')
+    ]);
+    const cfg = await cfgRes.json();
+    const modelsData = await modelsRes.json();
+    availableModels = modelsData.models;
+    model = cfg.default_model;
+    renderModelOptions(settingModel, model);
+    renderModelDropdown();
+    updateModelBadge(model);
+  }catch(e){console.error('loadSettings:',e)}
+}
+
+settingModel.onchange = async ()=>{
+  const newModel = settingModel.value;
+  try{
+    await fetch(API+'/api/config/model',{
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({model:newModel})
+    });
+    model = newModel;
+    updateModelBadge(newModel);
+    renderModelDropdown();
+    toast('Default model updated');
+  }catch(e){toast('Model update failed')}
+};
+
+function updateModelBadge(modelId){
+  const m = availableModels.find(x=>x.id===modelId);
+  modelBadge.textContent = m ? m.name : modelId.replace('nvidia/','').replace(':free','');
+}
+
+function renderModelDropdown(){
+  modelDropdown.innerHTML = '';
+  availableModels.forEach(m=>{
+    const el = document.createElement('div');
+    el.className = 'dropdown-item' + (m.id===model?' active':'');
+    el.innerHTML = `
+      <span>${m.name}</span>
+      ${m.vision?'<span class="vision-badge">Vision</span>':''}
+    `;
+    el.onclick = ()=>selectModel(m.id);
+    modelDropdown.appendChild(el);
+  });
+}
+
+async function selectModel(modelId){
+  model = modelId;
+  updateModelBadge(modelId);
+  renderModelDropdown();
+  modelDropdown.classList.remove('open');
+  toast('Model changed for this session');
+}
+
+modelBtn.onclick = (e)=>{e.stopPropagation(); modelDropdown.classList.toggle('open'); console.log('Model dropdown toggled')};
+document.addEventListener('click',()=>modelDropdown.classList.remove('open'));
+
+toggleAutoExtract.onclick = ()=>{
+  settings.autoExtract = !settings.autoExtract;
+  updateToggle(toggleAutoExtract, settings.autoExtract);
+};
+toggleTts.onclick = ()=>{
+  settings.ttsEnabled = !settings.ttsEnabled;
+  updateToggle(toggleTts, settings.ttsEnabled);
+};
+toggleReasoning.onclick = ()=>{
+  settings.reasoningEnabled = !settings.reasoningEnabled;
+  updateToggle(toggleReasoning, settings.reasoningEnabled);
+};
+
+extractAllBtn.onclick = async ()=>{
+  extractAllBtn.disabled = true;
+  extractAllBtn.textContent = 'Extracting…';
+  try{
+    await fetch(API+'/api/memory/extract-all',{method:'POST'});
+    toast('Memory extraction complete');
+    loadMemory();
+  }catch(e){toast('Extraction failed')}
+  finally{extractAllBtn.disabled=false; extractAllBtn.textContent='Extract Memory from All Sessions'}
+};
+
+// ─── Model Config ───────────────────────────────────────
+// Update model badge from config on load
+loadSettings();
+
+// ─── WebSocket ──────────────────────────────────────────
+function connectWS(){
+  console.log('Connecting to WebSocket:', WS_URL);
+  ws = new WebSocket(WS_URL);
+  ws.onopen=()=>{console.log('WebSocket connected'); setState('idle')};
+  ws.onerror=(e)=>{console.error('WebSocket error:', e); setState('idle')};
+  ws.onclose=()=>{console.log('WebSocket closed'); setState('idle'); setTimeout(connectWS,2000)};
+  ws.onmessage=e=>{
+    const msg = JSON.parse(e.data);
+    if(msg.type==='chunk'){
+      const data = JSON.parse(msg.data);
+      const delta = data.choices?.[0]?.delta?.content || '';
+      if(delta){
+        typingEl.classList.add('hidden');
+        let bubble = chatEl.querySelector('.bubble[data-streaming]');
+        if(!bubble) bubble = addMsg('assistant', '', true);
+        bubble.textContent += delta;
+        chatEl.scrollTop = chatEl.scrollHeight;
+      }
+    }else if(msg.type==='done'){
+      chatEl.querySelectorAll('[data-streaming]').forEach(el=>el.removeAttribute('data-streaming'));
+      sessionId = msg.session_id;
+      setState('idle');
+      loadSessions();
+    }
+  };
+}
+connectWS();
+
+// ─── Send Message ───────────────────────────────────────
+async function sendMessage(text){
+  if(!text.trim()) return;
+  addMsg('user', text);
+  typingEl.classList.remove('hidden');
+  setState('thinking');
+  try{
+    if(!model){
+      const cfg = await fetch(API+'/api/config').catch(()=>null);
+      if(cfg) model = (await cfg.json()).default_model;
+    }
+    const res = await fetch(API+'/api/chat',{
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({message:text, session_id:sessionId, model, stream:true, reasoning: settings.reasoningEnabled})
+    });
+    if(!res.ok){
+      const err = await res.text();
+      throw new Error('Server error: ' + res.status);
+    }
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = '';
+    let firstChunk = true;
+    let gotContent = false;
+    let reasoningBuffer = '';
+    let reasoningBubble = null;
+    while(true){
+      const {done, value} = await reader.read();
+      if(done) break;
+      buffer += decoder.decode(value, {stream:true});
+      const lines = buffer.split('\n');
+      buffer = lines.pop();
+      for(const line of lines){
+        if(line.startsWith('data: ')){
+          const data = line.slice(6);
+          if(data === '[DONE]') continue;
+          try{
+            const parsed = JSON.parse(data);
+            const delta = parsed.choices?.[0]?.delta || {};
+            const content = delta.content || '';
+            const reasoning = delta.reasoning || '';
+            
+            if(reasoning){
+              reasoningBuffer += reasoning;
+              if(!reasoningBubble){
+                reasoningBubble = addMsg('assistant', '', true);
+                reasoningBubble.classList.add('reasoning');
+                reasoningBubble.dataset.reasoning = '1';
+              }
+              reasoningBubble.textContent = reasoningBuffer;
+              chatEl.scrollTop = chatEl.scrollHeight;
+            }
+            
+            if(content){
+              gotContent = true;
+              if(firstChunk){
+                typingEl.classList.add('hidden');
+                firstChunk = false;
+                if(reasoningBubble) reasoningBubble.style.display = 'none';
+              }
+              let bubble = chatEl.querySelector('.bubble[data-streaming]');
+              if(!bubble) bubble = addMsg('assistant', '', true);
+              bubble.textContent += content;
+              chatEl.scrollTop = chatEl.scrollHeight;
+            }
+          }catch(e){console.warn('Parse error:', e, 'line:', line);}
+        }
+      }
+    }
+    chatEl.querySelectorAll('[data-streaming]').forEach(el=>el.removeAttribute('data-streaming'));
+    chatEl.querySelectorAll('[data-reasoning]').forEach(el=>el.remove());
+    if(!gotContent) toast('No response from model');
+    else if(settings.autoExtract && sessionId) extractSessionMemory(sessionId);
+    setState('idle');
+  }catch(e){
+    console.error('sendMessage error:', e);
+    toast('Send failed: ' + e.message);
+    setState('idle');
+    typingEl.classList.add('hidden');
+  }
+}
+
+async function extractSessionMemory(sessionId){
+  try{
+    await fetch(API+'/api/memory/extract',{
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({session_id: sessionId})
+    });
+  }catch(e){console.warn('Auto-extract failed:',e)}
+}
+
+// ─── Text Input ─────────────────────────────────────────
+textInput.addEventListener('keydown',e=>{
+  if(e.key==='Enter' && !e.shiftKey){
+    e.preventDefault();
+    sendBtn.click();
+  }
+});
+sendBtn.onclick = ()=>{
+  const text = textInput.value.trim();
+  if(text){
+    textInput.value='';
+    sendMessage(text);
+  }
+};
+
+// ─── Push-to-Talk (Web Speech API) ──────────────────────
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+if(SR){
+  recognition = new SR();
+  recognition.continuous = false;
+  recognition.interimResults = true;
+  recognition.lang = 'en-US';
+  recognition.onstart = ()=>{setState('listening'); ptt.classList.add('listening'); ptt.textContent='🎙 Listening…'};
+  recognition.onend = ()=>{ptt.classList.remove('listening'); ptt.textContent='🎙 Push to Talk'};
+  recognition.onresult = e=>{
+    const transcript = Array.from(e.results).map(r=>r[0].transcript).join('');
+    if(e.results[0].isFinal){
+      const interim = chatEl.querySelector('.bubble[data-interim]');
+      if(interim) interim.remove();
+      sendMessage(transcript);
+    }else{
+      let bubble = chatEl.querySelector('.bubble[data-interim]');
+      if(!bubble){ bubble = addMsg('user', '', true); bubble.dataset.interim='1'; bubble.style.opacity='.6' }
+      bubble.textContent = transcript;
+    }
+  };
+  recognition.onerror = e=>{console.warn('STT error',e.error); toast('Voice error: '+e.error); setState('idle')};
+}else{
+  ptt.disabled = true;
+  ptt.title = 'SpeechRecognition not supported in this browser';
+  ptt.textContent = '🎙 Unavailable';
+}
+
+ptt.addEventListener('mousedown',()=>recognition?.start());
+ptt.addEventListener('touchstart',e=>{e.preventDefault(); recognition?.start()},{passive:true});
+ptt.addEventListener('mouseup',()=>recognition?.stop());
+ptt.addEventListener('touchend',()=>recognition?.stop());
+ptt.addEventListener('mouseleave',()=>recognition?.stop());
+
+// ─── Buttons ────────────────────────────────────────────
+document.getElementById('new-chat').onclick = createSession;
+
+// ─── TTS (Web Speech API) ───────────────────────────────
+function speak(text){
+  if(!settings.ttsEnabled || !('speechSynthesis' in window)) return;
+  const u = new SpeechSynthesisUtterance(text);
+  const voices = speechSynthesis.getVoices();
+  u.voice = voices.find(v=>v.name.includes('Google')||v.name.includes('Microsoft')||v.lang.startsWith('en')) || voices[0] || null;
+  u.rate = 1.05; u.pitch = 0.9; u.volume = 1;
+  u.onstart = ()=>setState('speaking');
+  u.onend = ()=>setState('idle');
+  speechSynthesis.speak(u);
+}
+chatEl.addEventListener('click',e=>{
+  const bubble = e.target.closest('.msg.assistant .bubble');
+  if(bubble && !bubble.dataset.streaming) speak(bubble.textContent);
+});
+
+// ─── Initial Load ───────────────────────────────────────
+loadSessions();
+</script>
+</body>
+</html>
